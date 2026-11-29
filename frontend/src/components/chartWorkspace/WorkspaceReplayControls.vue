@@ -1,6 +1,6 @@
 <template>
   <Teleport v-if="host" :to="host">
-    <section v-show="visible" ref="panel" class="cw-trading-controls cw-replay-floating" :class="{'cw-replay-moving':!!moving}" :style="floatingStyle" :aria-label="cw(r.open.value?'replay':'paperTrading')" @pointerdown.stop @pointermove.stop @click.stop @dblclick.stop @contextmenu.stop @wheel.stop @keydown.esc="endMove(true)">
+    <section v-show="visible && (r.open.value || !paperHidden)" ref="panel" class="cw-trading-controls cw-replay-floating" :class="{'cw-replay-moving':!!moving}" :style="floatingStyle" :aria-label="cw(r.open.value?'replay':'paperTrading')" @pointerdown.stop @pointermove.stop @click.stop @dblclick.stop @contextmenu.stop @wheel.stop @keydown.esc="endMove(true)">
       <div v-if="r.open.value" class="cw-replay-bar">
         <button type="button" class="cw-replay-grip" :aria-label="cw('replayMovePanel')" :title="cw('replayMovePanel')" @pointerdown="startMove" @keydown="moveKey"><IconGripVertical aria-hidden="true" /></button>
         <button type="button" :aria-label="cw('replayDate')" :title="cw('replayDate')" :aria-expanded="dateOpen" @click="emit('date')"><IconCalendar aria-hidden="true" /></button>
@@ -28,12 +28,14 @@
           <span v-if="t.account.position" class="cw-replay-metric" :class="profitClass(t.account.unrealized)" :aria-label="cw('replayUnrealized')+' '+formatNumber(t.account.unrealized)+' '+symbolUnit(t.symbol.value)" :title="cw('replayUnrealized')"><IconChartLine aria-hidden="true" /><b>{{ formatNumber(t.account.unrealized) }}</b></span>
           <button v-if="t.account.trades.length" type="button" class="cw-replay-trades-toggle" :aria-expanded="tradesOpen" :aria-label="cw('replayTrades',{count:t.account.trades.length})" :title="cw('replayTrades',{count:t.account.trades.length})" @click="tradesOpen=!tradesOpen"><IconListDetails aria-hidden="true" /><span>{{ t.account.trades.length }}</span></button>
         </div>
+        <button v-if="!r.open.value" type="button" class="cw-replay-exit cw-paper-hide" :disabled="t.hasOrder.value" :aria-label="cw(t.hasOrder.value?'paperHideBlocked':'paperHide')" :title="cw(t.hasOrder.value?'paperHideBlocked':'paperHide')" @click="hidePaper"><IconX aria-hidden="true" /></button>
       </div>
       <div v-if="tradesOpen && t.account.trades.length" class="cw-replay-trades"><table><thead><tr><th>{{ cw('replaySide') }}</th><th>{{ cw('replayQuantity') }}</th><th>{{ cw('replayEntry') }}</th><th>{{ cw('replayClose') }}</th><th>{{ cw('replayRealized') }}</th><th>{{ cw('replayTime') }}</th></tr></thead><tbody><tr v-for="(trade,i) in t.account.trades" :key="i"><td>{{ cw(trade.side===1?'replayLong':'replayShort') }}</td><td>{{ formatQuantity(trade.quantity) }}</td><td>{{ formatNumber(trade.entry,8) }}</td><td>{{ formatNumber(trade.exit,8) }} · {{ cw(trade.reason==='tp'?'replayTP':trade.reason==='sl'?'replaySL':'replayClose') }}</td><td>{{ formatNumber(trade.profit) }}</td><td>{{ formatDate(trade.exitedAt,false,timeZone) }}</td></tr></tbody></table></div>
       <div v-if="orderError" class="cw-replay-order-error" role="alert"><span>{{ orderError }}</span><button type="button" :aria-label="cw('close')" @click="emit('clearOrderError')"><IconX aria-hidden="true" /></button></div>
       <div v-if="r.open.value && !dateOpen && r.error.value" class="cw-replay-error" role="alert"><span>{{ r.error.value }}</span><button type="button" :disabled="r.loading.value" @click="r.retry()">{{ cw('replayRetry') }}</button></div>
       <div v-if="r.open.value && r.picking.value" class="cw-replay-hint" role="status">{{ cw('replayPickHint') }}</div>
     </section>
+    <button v-if="visible && !r.open.value && paperHidden" type="button" class="cw-paper-chip" :style="{left:currentPosition.x+'px',top:currentPosition.y+'px'}" :aria-label="cw('paperShow')" :title="cw('paperShow')" @pointerdown.stop @click.stop="showPaper">{{ cw('paperTrading') }}<b v-if="t.account.realized" :class="profitClass(t.account.realized)">{{ formatNumber(t.account.realized) }}</b></button>
   </Teleport>
 </template>
 
@@ -65,6 +67,10 @@ const emit=defineEmits<{date:[];toggle:[];place:[side:Side];clearOrderError:[]}>
 const r=props.controller,t=computed(()=>r.active.value?r:props.paper)
 const tradingVisible=computed(()=>r.active.value || props.paper.active.value)
 const tradesOpen=ref(false),panel=ref<HTMLElement>()
+const paperHidden=ref(localStorage.getItem('cw-paper-panel-hidden')==='1')
+function persistPaperHidden(hidden:boolean){try{hidden?localStorage.setItem('cw-paper-panel-hidden','1'):localStorage.removeItem('cw-paper-panel-hidden')}catch{/* 隐私模式下静默降级为会话内隐藏 */}}
+function hidePaper(){if(t.value.hasOrder.value)return;paperHidden.value=true;persistPaperHidden(true)}
+function showPaper(){paperHidden.value=false;persistPaperHidden(false)}
 const size=ref({width:560,height:84}),hostSize=ref({width:0,height:0,gutter:40})
 const position=ref<{x:number;y:number}>()
 const moving=ref<{pointer:number;x:number;y:number;left:number;top:number;previous?:{x:number;y:number}}>()
@@ -139,6 +145,8 @@ onBeforeUnmount(()=>endMove())
 .cw-replay-results{display:flex;align-items:center;gap:10px;min-width:0;flex-wrap:wrap}.cw-replay-results:not(:first-child){border-left:1px solid var(--cw-border);padding-left:10px}.cw-paper-label{color:var(--cw-muted);font-size:11px}.cw-replay-metric{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;font-variant-numeric:tabular-nums}.cw-replay-metric svg{color:var(--cw-muted);width:14px;height:14px}.cw-replay-metric b{font-weight:500}.cw-replay-metric small{font-size:10px;color:var(--cw-muted)}.cw-profit{color:var(--ui-positive)}.cw-loss{color:var(--ui-negative)}.cw-replay-results .cw-replay-trades-toggle{border-color:transparent;padding-inline:4px;min-width:28px}.cw-replay-trades-toggle span{font-size:10px}.cw-replay-trades{overflow:auto;max-height:180px;border-top:1px solid var(--cw-border)}.cw-replay-trades table{width:100%;border-collapse:collapse;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.cw-replay-trades th,.cw-replay-trades td{padding:5px 7px;border-bottom:1px solid var(--cw-border)}.cw-replay-trades th{font-weight:500;color:var(--cw-muted)}
 .cw-replay-order-error,.cw-replay-error,.cw-replay-hint{display:flex;align-items:center;gap:7px;padding:5px 8px;border-top:1px solid var(--cw-border);overflow-wrap:anywhere}.cw-replay-order-error,.cw-replay-error{color:var(--ui-negative)}.cw-replay-hint{color:var(--cw-accent)}.cw-replay-order-error span,.cw-replay-error span{flex:1;min-width:0}.cw-replay-order-error button{border:0;padding:2px;min-width:24px}
 .cw-replay-floating{position:absolute;z-index:18;width:max-content;box-sizing:border-box;overflow:auto;border:1px solid var(--cw-border);border-radius:9px;box-shadow:0 5px 24px #0003;pointer-events:auto;max-width:560px;scrollbar-width:thin}.cw-replay-floating .cw-replay-trading-row{column-gap:8px}.cw-replay-floating .cw-replay-quick :deep(.cw-quantity-field){width:132px}.cw-replay-floating .cw-replay-quick :deep(input){width:100%}.cw-replay-floating .cw-replay-quick{flex-wrap:nowrap}.cw-replay-floating .cw-replay-results{gap:8px}.cw-replay-moving{user-select:none}
+.cw-replay-trading-row .cw-paper-hide{width:28px;flex-shrink:0;margin-left:auto}
+.cw-paper-chip{position:absolute;z-index:18;display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border:1px solid var(--cw-border);border-radius:7px;background:var(--cw-panel);color:var(--cw-text);font:12px/1.35 Arial,"Microsoft YaHei",sans-serif;box-shadow:0 4px 15px #0003;cursor:pointer;pointer-events:auto}.cw-paper-chip:hover{background:var(--cw-hover,var(--ui-hover))}.cw-paper-chip b{font-weight:500;font-variant-numeric:tabular-nums}.cw-paper-chip .cw-profit{color:var(--ui-positive)}.cw-paper-chip .cw-loss{color:var(--ui-negative)}
 .cw-trading-controls .cw-replay-grip{width:19px;min-width:19px;flex-shrink:0;padding:0;border-color:transparent;cursor:grab;touch-action:none;color:var(--cw-muted)}
 .cw-replay-moving .cw-replay-grip{cursor:grabbing}
 @keyframes cw-replay-loading{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.cw-replay-status svg{animation:none}}
