@@ -103,7 +103,7 @@ const { workspace, symbols, activeCell, activeSymbolId, activeTimeframe, activeS
 const alertsController = createWorkspaceAlerts({ workspace, symbols, activeCell, replay: chart.replay })
 const panels = useWorkspacePanels({ dirty: () => layoutsController.dirty(), resizeChart: () => workspace.value?.resize() })
 const { rightOpen, rightWidth, rightTab, bottomHeight, bottomTab, editorMounted, testerMounted, compactWorkspace, watchlistDrawerOpen, maxBottomHeight, watchlistVisible, toggleWatchlist, toggleBottom, resizeRight, resizeBottom } = panels
-const listsController = createSharedWorkspaceWatchlists({ activeSymbolId, requestName, onError: fail })
+const listsController = createSharedWorkspaceWatchlists({ activeSymbolId, timeframe: backendPeriod, requestName, onError: fail })
 const { watchlists, watchlistId, watchSymbols, persistWatch } = listsController
 const favoriteIndicators = ref<string[]>([])
 let restoringInitialLayout = true

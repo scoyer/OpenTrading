@@ -11,6 +11,7 @@
         <IconChevronDown :size="14" stroke="1.25" aria-hidden="true" />
       </div>
       <button v-if="editing" class="watch-icon" type="button" :aria-label="cw('finishWatchlistEditing')" :title="cw('finishWatchlistEditing')" @click="editing = false"><IconCheck /></button>
+      <button class="watch-icon watch-basis" type="button" :aria-pressed="changeBasis === 'period'" :aria-label="cw('watchBasisToggle')" :title="cw('watchBasisToggle')" @click="controller.setChangeBasis(changeBasis === 'period' ? '24h' : 'period')">{{ changeBasis === '24h' ? '24h' : timeframeLabel(watchTimeframe) }}</button>
       <button class="watch-icon" type="button" :aria-label="cw('addWatchSymbol')" :title="cw('addWatchSymbol')" :disabled="!watchlist" @click="emit('add')"><IconPlus /></button>
       <WorkspacePopover ref="optionsMenu" class="watch-options" :label="cw('watchlistActions')">
         <template #trigger><IconDots :size="20" stroke="1.25" aria-hidden="true" /><span class="sr-only">{{ cw('watchlistActions') }}</span></template>
@@ -36,8 +37,8 @@
               <WorkspaceSymbolIcon :symbol="symbolsById.get(id)" :fallback="id" /><span>{{ displaySymbol(id) }}</span>
             </button></td>
             <td :class="quoteClass(id)" :title="priceText(quotes[id]?.price)">{{ priceText(quotes[id]?.price) }}</td>
-            <td :class="quoteClass(id)" :title="signedText(quotes[id]?.change)">{{ signedText(quotes[id]?.change) }}</td>
-            <td :class="quoteClass(id)" :title="messageText(quotes[id]?.error ?? quotes[id]?.basis)">{{ percentText(quotes[id]?.change_pct) }}</td>
+            <td :class="quoteClass(id)" :title="signedText(rowChange(id).change)">{{ signedText(rowChange(id).change) }}</td>
+            <td :class="quoteClass(id)" :title="basisTitle(id)">{{ percentText(rowChange(id).change_pct) }}</td>
             <td><button class="watch-remove" type="button" :disabled="controller.managing.value" :aria-label="cw('removeSymbol', { symbol: displaySymbol(id) })" :title="cw('removeSymbol', { symbol: displaySymbol(id) })" @click.stop="controller.removeWatch(id)"><IconX :size="14" stroke="1.25" /></button></td>
           </tr>
         </tbody>
@@ -53,7 +54,7 @@
       <dl>
         <dt>{{ cw('unit') }}</dt><dd>{{ activeSymbol.metadata?.quote_unit === 'points' ? symbolUnit(activeSymbol) : activeSymbol.metadata?.basecurrency ?? cw('notProvided') }}</dd>
         <dt>{{ cw(activeSymbol.metadata?.quote_unit === 'points' ? 'quoteUnit' : 'quoteCurrency') }}</dt><dd>{{ symbolUnit(activeSymbol) }}</dd>
-        <dt>{{ cw('change') }}</dt><dd>{{ priceText(activeQuote?.change) }}</dd>
+        <dt>{{ cw('change') }}</dt><dd :title="basisTitle(activeSymbolId)">{{ signedText(rowChange(activeSymbolId).change) }}<small v-if="rowChange(activeSymbolId).change_pct !== undefined">（{{ percentText(rowChange(activeSymbolId).change_pct) }}，{{ basisLabel(activeSymbolId) }}）</small></dd>
         <dt>{{ cw('minimumTick') }}</dt><dd>{{ activeSymbol.metadata?.mintick ?? cw('notProvided') }}</dd>
         <dt>{{ cw('updatedAt') }}</dt><dd>{{ activeQuote?.updated_at ? formatDate(activeQuote.updated_at, true) : '—' }}</dd>
       </dl>
@@ -74,6 +75,7 @@ import IconPlaylistAdd from '@tabler/icons-vue/icons/IconPlaylistAdd'
 import IconPencil from '@tabler/icons-vue/icons/IconPencil'
 import IconListDetails from '@tabler/icons-vue/icons/IconListDetails'
 import IconTrash from '@tabler/icons-vue/icons/IconTrash'
+import { timeframeLabel } from '@luxalgo/vela/widget'
 import AppConfirmDialog from '@/components/AppConfirmDialog.vue'
 import { useI18n } from 'vue-i18n'
 import WorkspacePopover from './WorkspacePopover.vue'
@@ -99,7 +101,7 @@ const sourceHint = computed(() => {
     minuteDays: days?.['1m'] ?? 29, otherDays: days?.['5m'] ?? 59, hourDays: days?.['1h'] ?? 729 })
 })
 const emit = defineEmits<{ add: []; select: [id: string]; preload: [id: string]; close: [] }>()
-const { watchlists, watchlist, watchlistId, watchSymbols, pendingWatch, quotes, dragIndex } = props.controller
+const { watchlists, watchlist, watchlistId, watchSymbols, pendingWatch, quotes, dragIndex, changeBasis, rowChange, watchTimeframe } = props.controller
 const { dialogRef } = useModalDialog(computed(() => props.visible && props.compact && !props.embedded), () => emit('close'))
 const symbolsById = computed(() => new Map(props.symbols.map(item => [item.id, item])))
 const activeSymbol = computed(() => symbolsById.value.get(props.activeSymbolId))
@@ -115,12 +117,15 @@ const displaySymbol = (id: string) => {
   const ticker = symbol?.market === 'alpha' || symbol?.market === 'web3' ? symbol.name.split('/')[0] : symbol?.symbol
   return (ticker ?? id.split(':').pop() ?? id) + (symbol?.market === 'usdm' ? '.P' : '')
 }
-const symbolTitle = (id: string) => [displaySymbol(id), symbolTicker(symbolsById.value.get(id)), workspaceMarketLabel(id), messageText(quotes.value[id]?.basis)].filter(Boolean).join(' · ')
+const basisLabel = (id: string) => { const basis = rowChange(id).basis; return basis === '24h' ? messageText('24h') : timeframeLabel(basis) }
+const symbolTitle = (id: string) => [displaySymbol(id), symbolTicker(symbolsById.value.get(id)), workspaceMarketLabel(id), basisLabel(id)].filter(Boolean).join(' · ')
+const basisTitle = (id: string) => quotes.value[id]?.error ? messageText(quotes.value[id]?.error)
+  : cw(changeBasis.value === '24h' ? 'watchBasis24h' : 'watchBasisPeriod', { period: timeframeLabel(rowChange(id).basis) })
 const priceText = (value: unknown) => formatNumber(value, 8)
 const signedText = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? (value > 0 ? '+' : '') + priceText(value) : '—'
 const percentText = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? `${value > 0 ? '+' : ''}${value.toFixed(2)}%` : '—'
 const quoteClass = (id: string) => {
-  const change = quotes.value[id]?.change ?? 0
+  const change = rowChange(id).change ?? quotes.value[id]?.change ?? 0
   return change > 0 ? 'watch-up' : change < 0 ? 'watch-down' : ''
 }
 function startDrag(event: DragEvent, index: number) {
@@ -134,6 +139,7 @@ function startDrag(event: DragEvent, index: number) {
 .watch-panel { display: flex; flex: 0 0 auto; flex-direction: column; min-width: 320px; max-width: 520px; min-height: 0; background: var(--ui-panel); color: var(--ui-text); font-size: 13px; outline: none; }
 .watch-panel.watch-embedded { flex: 1; min-width: 0; max-width: none; }
 .watch-header { display: flex; flex: 0 0 auto; align-items: center; gap: 4px; min-height: 48px; padding: 4px 8px 4px 12px; border-bottom: 1px solid var(--ui-border); }
+.watch-basis { font-size: 10px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .watch-list-select { position: relative; flex: 1; min-width: 0; }
 .watch-header .watch-list-select select { display: block; width: 100%; min-width: 0; padding: 5px 22px 5px 0; border: 0; appearance: none; outline-offset: 2px; background: transparent; color: var(--ui-title); font-size: 15px; font-weight: 600; text-overflow: ellipsis; cursor: pointer; }
 .watch-list-select option { background: var(--ui-panel); color: var(--ui-text); }

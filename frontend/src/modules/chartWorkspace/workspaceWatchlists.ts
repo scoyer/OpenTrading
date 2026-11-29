@@ -3,11 +3,17 @@ import { chartApi, type ChartQuote, type WorkspaceDocument } from './api'
 import { deleteDraft, readDraft, writeDraft } from './drafts'
 import { cw } from './locale'
 
+function readStoredBasis(): '24h' | 'period' {
+  try { return localStorage.getItem('cw-watch-change-basis') === '24h' ? '24h' : 'period' } catch { return 'period' }
+}
+
 const createWatchlistState = () => ({
   watchlists: ref<WorkspaceDocument[]>([]),
   selectedId: ref<string | null>(null),
   pendingWatch: ref<string[]>([]),
   quotes: ref<Record<string, ChartQuote>>({}),
+  changeBasis: ref<'24h' | 'period'>(readStoredBasis()),
+  periodBases: ref<Record<string, { close: number; timeframe: string }>>({}),
   saveQueue: Promise.resolve(),
 })
 
@@ -15,10 +21,12 @@ const sharedState = createWatchlistState()
 
 export function createWorkspaceWatchlists(deps: {
   activeSymbolId: Readonly<Ref<string>>
+  timeframe?: Readonly<Ref<string>>
   requestName: (title: string, value: string) => Promise<string | null>
   onError: (error: unknown) => void
 }, state = createWatchlistState()) {
-  const { watchlists, selectedId, pendingWatch, quotes } = state
+  const { watchlists, selectedId, pendingWatch, quotes, changeBasis, periodBases } = state
+  const timeframeRef = deps.timeframe ?? ref('1d')
   const watchlistId = computed({
     get: () => selectedId.value ?? watchlists.value[0]?.id ?? 'default',
     set: (id: string) => { selectedId.value = id },
@@ -29,6 +37,40 @@ export function createWorkspaceWatchlists(deps: {
   const watchSymbols = computed(() => (watchlist.value?.data.symbols as string[] | undefined) ?? [])
   let disposed = false, paused = false, quoteEpoch = 0
   let timer: ReturnType<typeof setTimeout> | undefined
+  let baseTimer: ReturnType<typeof setTimeout> | undefined, baseEpoch = 0
+  function setChangeBasis(basis: '24h' | 'period') {
+    if (changeBasis.value === basis) return
+    changeBasis.value = basis
+    try { localStorage.setItem('cw-watch-change-basis', basis) } catch { /* 隐私模式下降级为会话内生效 */ }
+    void refreshPeriodBases()
+  }
+  async function refreshPeriodBases() {
+    clearTimeout(baseTimer)
+    const epoch = ++baseEpoch, timeframe = timeframeRef.value
+    if (disposed || paused || changeBasis.value !== 'period') return
+    // 基准 = 最近一根已收盘K线的收盘价（即当前周期未收K线的参照）；无收盘K线时退回首根开盘价。
+    const keys = [...new Set([...watchSymbols.value, deps.activeSymbolId.value])]
+    const next: Record<string, { close: number; timeframe: string }> = {}
+    for (const key of keys) {
+      try {
+        const { bars } = await chartApi.bars({ symbol: key, timeframe, limit: 3 })
+        if (disposed || paused || epoch !== baseEpoch) return
+        const closed = bars.filter(bar => bar.closed)
+        const reference = closed.length ? closed[closed.length - 1]!.close : bars[0]?.open
+        if (reference !== undefined && Number.isFinite(reference) && reference > 0) next[key] = { close: reference, timeframe }
+      } catch { /* 单品种失败跳过，保留旧基准，下一轮重试 */ }
+    }
+    if (disposed || paused || epoch !== baseEpoch) return
+    periodBases.value = next
+    baseTimer = setTimeout(refreshPeriodBases, 60_000)
+  }
+  function rowChange(id: string): { change?: number; change_pct?: number; basis: string } {
+    const quote = quotes.value[id]
+    if (changeBasis.value === '24h') return { change: quote?.change ?? undefined, change_pct: quote?.change_pct ?? undefined, basis: '24h' }
+    const base = periodBases.value[id], price = quote?.price
+    if (!base || typeof price !== 'number' || !Number.isFinite(price) || price <= 0) return { basis: timeframeRef.value }
+    return { change: price - base.close, change_pct: (price / base.close - 1) * 100, basis: base.timeframe }
+  }
   async function refreshQuotes() {
     clearTimeout(timer)
     if (disposed || paused) return
@@ -142,10 +184,12 @@ export function createWorkspaceWatchlists(deps: {
     if (watchlists.value.some(list => list.id === id)) selectedId.value = id
   }
   const stopWatch = watch(watchlistId, () => void refreshQuotes())
-  function pause() { paused = true; quoteEpoch++; clearTimeout(timer) }
-  function resume() { if (!disposed && paused) { paused = false; void refreshQuotes() } }
-  function dispose() { disposed = true; quoteEpoch++; clearTimeout(timer); stopWatch() }
-  return { watchlists, watchlistId, watchlist, watchSymbols, pendingWatch, quotes, dragIndex, managing, deleteWatchlist,
+  const stopBasisWatch = watch([changeBasis, timeframeRef], () => void refreshPeriodBases(), { immediate: true })
+  const stopSymbolsWatch = watch(watchSymbols, () => void refreshPeriodBases())
+  function pause() { paused = true; quoteEpoch++; baseEpoch++; clearTimeout(timer); clearTimeout(baseTimer) }
+  function resume() { if (!disposed && paused) { paused = false; void refreshQuotes(); void refreshPeriodBases() } }
+  function dispose() { disposed = true; quoteEpoch++; baseEpoch++; clearTimeout(timer); clearTimeout(baseTimer); stopWatch(); stopBasisWatch(); stopSymbolsWatch() }
+  return { watchlists, watchlistId, watchlist, watchSymbols, pendingWatch, quotes, dragIndex, managing, changeBasis, setChangeBasis, rowChange, watchTimeframe: timeframeRef, deleteWatchlist,
     persistWatch, removeWatch, moveWatch, newWatchlist, renameWatchlist, refreshQuotes, initialize, loadWatchlists, restoreSelection, pause, resume, dispose }
 }
 
