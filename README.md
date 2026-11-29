@@ -51,15 +51,28 @@
 
 ## 安装与启动
 
-当前验收平台为 **Windows**。需要 Git、Python **3.12.x**、Node.js **≥ 22.12.0** 和 npm。在准备存放项目的目录打开 PowerShell：
+需要 Git、Python **3.12.x**、Node.js **≥ 22.12.0** 和 npm。上游以 Windows 为验收平台；本 fork 额外验证了 Linux 的本地部署与服务器部署。
+
+**Windows**，在准备存放项目的目录打开 PowerShell：
 
 ```powershell
-git clone https://github.com/CheshireMew/OpenTrading.git
+git clone https://github.com/scoyer/OpenTrading.git
 cd OpenTrading
 py -3.12 -m venv venv
 .\venv\Scripts\python.exe -m pip install --require-hashes -r requirements.lock
 npm --prefix frontend ci
 Copy-Item .env.example .env
+```
+
+**Linux**，在准备存放项目的目录执行。Python 3.12 可来自发行版或 `uv python install 3.12.10`；依赖安装必须带 `--no-deps`，锁文件已提供完整依赖集，直接解析会撞上被项目排除的旧包名：
+
+```bash
+git clone https://github.com/scoyer/OpenTrading.git
+cd OpenTrading
+python3.12 -m venv venv
+venv/bin/python -m pip install --no-deps --require-hashes -r requirements.lock
+npm --prefix frontend ci
+cp .env.example .env
 ```
 
 在 `.env` 中填写数据库地址。首次本地使用可以选择 SQLite：
@@ -68,13 +81,33 @@ Copy-Item .env.example .env
 DATABASE_URL=sqlite:///./.opentrading_runtime/opentrading.db
 ```
 
-然后启动：
+`api.binance.com` 被地区封锁（HTTP 451，表现为价格不刷新）的网络，在 `.env` 中追加官方公共行情镜像：
+
+```dotenv
+BINANCE_PUBLIC_BASE_URL=https://data-api.binance.vision
+BINANCE_SPOT_WS_URL=wss://data-stream.binance.vision/ws/!ticker_1d@arr
+```
+
+然后启动。Windows 使用启动器：
 
 ```powershell
 .\dev_start.bat
 ```
 
 启动器会准备数据库，并启动 API、后台任务与前端。显示服务就绪后，打开 **[http://127.0.0.1:4173](http://127.0.0.1:4173)**，首页即为图表工作台。按 `Q` 或 `Ctrl+C` 停止服务。
+
+Linux 构建前端后由 FastAPI 直接托管页面：
+
+```bash
+# 一次性准备：构建前端并迁移数据库
+npm --prefix frontend run build
+venv/bin/python -m scripts.prepare_db
+# 常驻运行：两个终端（或加 & 放后台）分别执行
+venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-server-header
+APP_RUNTIME_ROLE=background venv/bin/python -m scripts.run_background_runtime
+```
+
+打开 [http://127.0.0.1:8000](http://127.0.0.1:8000)，首页即为图表工作台。
 
 缓存直接使用有容量上限的进程内存，模型 API Key 为可选项。PostgreSQL、手动启动、日志位置及排障见[启动指南](docs/GETTING_STARTED.md)。
 

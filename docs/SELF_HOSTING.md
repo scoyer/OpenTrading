@@ -63,11 +63,11 @@ sudo ln -sfn /srv/opentrading/releases/20260101-000000 /srv/opentrading/current
 sudo chown -R opentrading:opentrading /srv/opentrading
 ```
 
-3. 安装依赖并构建前端：
+3. 安装依赖并构建前端（`--no-deps`：锁文件已提供完整依赖集，直接解析会撞上被项目排除的旧包名）：
 
 ```bash
 sudo python3.12 -m venv /srv/opentrading/venv
-sudo /srv/opentrading/venv/bin/python -m pip install --require-hashes -r /srv/opentrading/current/requirements.lock
+sudo /srv/opentrading/venv/bin/python -m pip install --no-deps --require-hashes -r /srv/opentrading/current/requirements.lock
 cd /srv/opentrading/current/frontend && sudo npm ci && sudo npm run build:public
 ```
 

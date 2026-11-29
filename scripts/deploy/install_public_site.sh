@@ -120,7 +120,8 @@ fi
 
 info "安装锁定依赖（requirements.lock）..."
 runuser -u "$APP_USER" -- "$APP_ROOT/venv/bin/python" -m pip install --quiet --upgrade pip
-runuser -u "$APP_USER" -- "$APP_ROOT/venv/bin/python" -m pip install --quiet --require-hashes -r "$RELEASE_DIR/requirements.lock"
+# --no-deps：锁文件已提供完整依赖集；直接解析会撞上被项目排除的旧包名 py-mini-racer。
+runuser -u "$APP_USER" -- "$APP_ROOT/venv/bin/python" -m pip install --quiet --no-deps --require-hashes -r "$RELEASE_DIR/requirements.lock"
 
 # ---------------------------------------------------------------- 环境文件
 
