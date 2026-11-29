@@ -7,6 +7,7 @@
 | 文档 | 内容 |
 | --- | --- |
 | [启动指南](GETTING_STARTED.md) | 数据库、可选配置、手动启动与常见故障 |
+| [自托管部署](SELF_HOSTING.md) | Linux 服务器公开站的安装、更新、回退与排障 |
 | [图表工作台](CHART_WORKSPACE.md) | 布局、自选、绘图、Pine 编辑器、策略测试器与兼容范围 |
 | [数据源](DATA_SOURCES.md) | 行情来源、降级路径和数据诊断 |
 | [股票相关品种](EQUITY_CATALOG.md) | Binance、OKX、Bitget 的目录覆盖与支持标签 |

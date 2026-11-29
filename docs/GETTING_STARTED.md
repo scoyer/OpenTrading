@@ -62,6 +62,8 @@ DATABASE_URL=postgresql://user:password@localhost:5432/opentrading
 
 使用启动器时，访问 `8000` 上的网页会转到 `4173` 的开发界面，API 与文档仍由 `8000` 提供。独立运行 FastAPI 且未设置 `OPENTRADING_FRONTEND_DEV_URL` 时，会托管已有的 `frontend/dist`。
 
+本页描述的是本地开发方式。把项目部署到 Linux 服务器对外提供公开访问，见[自托管部署](SELF_HOSTING.md)。
+
 ## 手动启动
 
 先准备数据库，再分别打开三个终端，并让它们都停留在项目根目录。

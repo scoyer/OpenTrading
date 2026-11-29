@@ -4,10 +4,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from app.infra.market_data.http import HttpTransport, UrllibJsonTransport
-
-
-SPOT_API = "https://api.binance.com"
-FUTURES_API = "https://fapi.binance.com"
+from config import settings
 
 
 class BinanceKlineClient:
@@ -17,7 +14,7 @@ class BinanceKlineClient:
         self.transport = transport or UrllibJsonTransport()
 
     def market_exists(self, symbol: str, *, spot: bool) -> bool:
-        base = SPOT_API if spot else FUTURES_API
+        base = settings.BINANCE_PUBLIC_BASE_URL if spot else settings.BINANCE_FUTURES_USDM_BASE_URL
         path = "/api/v3/exchangeInfo" if spot else "/fapi/v1/exchangeInfo"
         payload = self.transport.get_json(f"{base}{path}", {}, {})
         if not isinstance(payload, dict):
@@ -40,7 +37,7 @@ class BinanceKlineClient:
         end_ms: int,
         now_ms: int | None = None,
     ) -> list[list[Any]]:
-        base = SPOT_API if spot else FUTURES_API
+        base = settings.BINANCE_PUBLIC_BASE_URL if spot else settings.BINANCE_FUTURES_USDM_BASE_URL
         path = "/api/v3/klines" if spot else "/fapi/v1/klines"
         cursor = start_ms
         current_ms = now_ms or int(datetime.now(timezone.utc).timestamp() * 1000)

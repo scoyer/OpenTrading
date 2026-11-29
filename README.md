@@ -29,6 +29,14 @@
 
 <!-- readme-header:end -->
 
+> **关于本 Fork**：本仓库是 [CheshireMew/OpenTrading](https://github.com/CheshireMew/OpenTrading) 的 fork，在上游基础上做了以下增强，功能与上游保持一致：
+>
+> - **Linux 服务器自托管部署**：`scripts/deploy/install_public_site.sh` 一键安装公开匿名站点，配套[自托管指南](docs/SELF_HOSTING.md)与更新/回退脚本；本地 Linux 完整模式部署同样可用。
+> - **Binance 公共行情镜像支持**：`binance_client.py` 的 K 线地址改为从配置读取，配合 `.env` 中的 `BINANCE_PUBLIC_BASE_URL`/`BINANCE_SPOT_WS_URL` 可在 `api.binance.com` 被地区封锁（HTTP 451）的网络切换到官方公共镜像 `data-api.binance.vision`。
+> - **历史瘦身**：已从 git 历史中剔除 `docs/verification/`（约 691MB 验证数据）与 `data/heimdall.db`（87MB），克隆体积从约 140MB 降到几 MB。
+>
+> 同步上游更新：`bash scripts/deploy/sync_upstream.sh`（使用相同过滤规则重写上游历史后再合并，提交哈希可对齐；**不要**使用 GitHub 网页的 Sync fork 按钮，历史已重写会导致冲突）。
+
 打开首页即可选择交易对与周期、添加指标或 Pine 脚本，也可以比较资产、进行定投模拟和回看策略结果。行情以加密货币为主。
 
 ## 功能
@@ -69,6 +77,8 @@ DATABASE_URL=sqlite:///./.opentrading_runtime/opentrading.db
 启动器会准备数据库，并启动 API、后台任务与前端。显示服务就绪后，打开 **[http://127.0.0.1:4173](http://127.0.0.1:4173)**，首页即为图表工作台。按 `Q` 或 `Ctrl+C` 停止服务。
 
 缓存直接使用有容量上限的进程内存，模型 API Key 为可选项。PostgreSQL、手动启动、日志位置及排障见[启动指南](docs/GETTING_STARTED.md)。
+
+也可以把项目部署到自己的 Linux 服务器，作为公开匿名网站运行（访客无需登录，个人数据保存在各自浏览器）：`sudo bash scripts/deploy/install_public_site.sh --domain example.com`，完整步骤、更新与回退见[自托管部署](docs/SELF_HOSTING.md)。
 
 ## 常用入口
 
